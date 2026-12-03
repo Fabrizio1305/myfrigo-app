@@ -69,6 +69,7 @@
     <!-- Health Connect (local sur l'appareil, sans serveur) : écriture des repas validés
          et lecture du poids, sommeil et activité pour le coach nutrition. -->
     <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
+    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />

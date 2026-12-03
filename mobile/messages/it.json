@@ -217,7 +217,14 @@
       "hc_partial": "Autorizzazioni Health Connect parziali.",
       "hc_error": "Impossibile aprire Health Connect.",
       "hc_refresh": "Aggiorna dati salute",
-      "hc_connected_empty": "Health Connect collegato (nessun dato recente)"
+      "hc_connected_empty": "Health Connect collegato (nessun dato recente)",
+      "hc_perm_read_nutrition": "Lettura pasti",
+      "dismiss_meal": "Ignora",
+      "meal_dismissed": "Proposta ignorata",
+      "send_to_hc_label": "Invia a Google Health",
+      "stock_toggle": "Deduci dalla dispensa: {selected}/{total}",
+      "uncheck_all": "Deseleziona tutto",
+      "check_all": "Seleziona tutto"
     }
   },
   "app": {

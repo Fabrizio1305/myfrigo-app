@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createNodeDriver } from "../mobile/src/db/nodeDriver.js";
 import { runMigrations, currentSchemaVersion } from "../mobile/src/db/migrations.js";
 import { SCHEMA_VERSION } from "../mobile/src/db/schema.js";
-import { addMealLog, listMealsForDate, deleteMealLog, summarizeDayMeals } from "../mobile/src/data/meals.js";
+import { addMealLog, listMealsForDate, listRecentMeals, mergeHealthMeals, deleteMealLog, summarizeDayMeals } from "../mobile/src/data/meals.js";
 import { getSettings, setSetting } from "../mobile/src/data/settings.js";
 import { buildExportBundle, restoreBundle } from "../mobile/src/data/exportImport.js";
 import { formatHealthContext, inferMealType } from "../mobile/src/platform/healthConnect.js";
@@ -66,6 +66,20 @@ test("journal repas : ajout, résumé du jour, suppression et export/restauratio
   const after = await listMealsForDate(db, "2026-12-03");
   assert.equal(after.length, 1);
   assert.equal(after[0].id, m2.id);
+
+  // Fusion SQLite + Health Connect sans doublon et séparation aujourd'hui / jours précédents
+  const recent = await listRecentMeals(db, { days: 3, today: "2026-12-03" });
+  const merged = mergeHealthMeals(
+    recent,
+    [
+      { id: "hc-1", logged_date: "2026-12-03", meal_type: "lunch", name: "Doublon déjà en local", calories: 620 },
+      { id: "hc-ext", logged_date: "2026-12-03", meal_type: "breakfast", name: "Repas Google Health", calories: 350, protein: 25 },
+      { id: "hc-old", logged_date: "2026-12-01", meal_type: "dinner", name: "Saumon riz", calories: 600, protein: 45 },
+    ],
+    "2026-12-03",
+  );
+  assert.equal(merged.todayMeals.some((m) => m.name === "Repas Google Health"), true);
+  assert.equal(merged.previousMeals.some((m) => m.name === "Saumon riz"), true);
 });
 
 test("réglages coach : consignes, objectifs bornés, lecture auto et Health Connect", async () => {
@@ -124,6 +138,7 @@ test("coachRequest & parseCoachResult : contexte complet, multi-tours, photo et 
     image: { mimeType: "image/jpeg", data: "AAAA" },
     inventory,
     todayMeals: [{ name: "Café + skyr", meal_type: "breakfast", calories: 200, protein: 20, carbs: 10, fat: 2 }],
+    previousMeals: [{ logged_date: "2026-12-02", meal_type: "dinner", name: "Saumon riz", calories: 600, protein: 45 }],
     healthContext: { available: true, weight: { latestKg: 78.4 }, sleep: { lastNightMinutes: 450 } },
     customPrompt: "Sois direct et court.",
     calorieGoal: 2200,
@@ -136,6 +151,7 @@ test("coachRequest & parseCoachResult : contexte complet, multi-tours, photo et 
   assert.match(req.system, /Sois direct et court/);
   assert.match(req.system, /Blanc de poulet \(500g\)/);
   assert.match(req.system, /reste : 2000 kcal/);
+  assert.match(req.system, /Saumon riz/);
   assert.match(req.system, /78\.4 kg/);
   assert.equal(req.contents.length, 3);
   assert.equal(req.contents[2].parts[0].inlineData.data, "AAAA");

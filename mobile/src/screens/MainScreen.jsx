@@ -37,7 +37,7 @@ import { listShopping, addShopping, toggleShopping, removeShopping } from "../da
 import { listSavedRecipes, addSavedRecipe, deleteSavedRecipe } from "../data/recipes.js";
 import { monthStats as readMonthStats } from "../data/events.js";
 import { getSettings, setSetting } from "../data/settings.js";
-import { listMealsForDate, addMealLog, deleteMealLog } from "../data/meals.js";
+import { listRecentMeals, addMealLog, deleteMealLog, mergeHealthMeals } from "../data/meals.js";
 import { addDays, localDate } from "../data/rows.js";
 import { enableReminders, reconcileReminders, reminderPermission, remindersEnabled } from "../platform/reminders.js";
 import { recall, recallBarcode, knownNames, prefill } from "../data/memory.js";
@@ -129,7 +129,7 @@ export default function MainScreen() {
   const inlineConsumeRejected = useRef(false);
 
   // ── Coach nutrition & Health Connect ──
-  const [todayMeals, setTodayMeals] = useState([]);
+  const [recentMeals, setRecentMeals] = useState([]);
   const [coachSettings, setCoachSettings] = useState({
     coach_prompt: "",
     coach_calorie_goal: null,
@@ -182,13 +182,13 @@ export default function MainScreen() {
     let active = true;
     (async () => {
       const [inv, shop, recipes, settings, stats, meals] = await Promise.all([
-        listIngredients(db), listShopping(db), listSavedRecipes(db), getSettings(db), readMonthStats(db), listMealsForDate(db, localDate()),
+        listIngredients(db), listShopping(db), listSavedRecipes(db), getSettings(db), readMonthStats(db), listRecentMeals(db, { days: 3, today: localDate() }),
       ]);
       if (!active) return;
       setInventory(inv);
       setShopping(shop);
       setSavedRecipes(recipes);
-      setTodayMeals(meals);
+      setRecentMeals(meals);
       setCustomLocations(settings.custom_locations);
       setCoachSettings({
         coach_prompt: settings.coach_prompt,
@@ -210,7 +210,7 @@ export default function MainScreen() {
           const perms = await checkHealthPermissions();
           if (!active) return;
           setHealthPerms(perms);
-          if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity) {
+          if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity || perms.canReadNutrition) {
             const ctx = await readHealthContext();
             if (active) setHealthContext(ctx);
           }
@@ -749,7 +749,7 @@ export default function MainScreen() {
     try {
       const perms = await requestHealthPermissions();
       setHealthPerms(perms);
-      if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity) {
+      if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity || perms.canReadNutrition) {
         await refreshHealth();
       }
       showToast(perms.canWriteNutrition ? tm("coach.hc_granted") : tm("coach.hc_partial"));
@@ -766,11 +766,20 @@ export default function MainScreen() {
   const handleDeleteMeal = async (id) => {
     try {
       await deleteMealLog(db, id);
-      setTodayMeals((prev) => prev.filter((m) => m.id !== id));
+      setRecentMeals((prev) => prev.filter((m) => m.id !== id));
     } catch (err) {
       await failed(err);
     }
   };
+
+  const handleDismissMeal = (msgId) => {
+    setCoachMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, dismissed: true } : m)));
+  };
+
+  const mergedMeals = useMemo(
+    () => mergeHealthMeals(recentMeals, coachSettings.coach_health_enabled ? healthContext?.recentMeals : [], localDate()),
+    [recentMeals, healthContext, coachSettings.coach_health_enabled],
+  );
 
   const handleCoachSend = async ({ text, image }) => {
     if (coachLoading) return;
@@ -786,7 +795,8 @@ export default function MainScreen() {
         userText: text,
         image,
         inventory,
-        todayMeals,
+        todayMeals: mergedMeals.todayMeals,
+        previousMeals: mergedMeals.previousMeals,
         healthContext: coachSettings.coach_health_enabled ? healthContext : null,
         customPrompt: coachSettings.coach_prompt,
         calorieGoal: coachSettings.coach_calorie_goal,
@@ -797,16 +807,16 @@ export default function MainScreen() {
       });
       const raw = await runGemini(task);
       const { reply, meal } = parseCoachResult(raw, task.inv, now);
-      setCoachMessages((prev) => [...prev, { id: "a-" + Date.now(), role: "assistant", text: reply, meal, validated: null }]);
+      setCoachMessages((prev) => [...prev, { id: "a-" + Date.now(), role: "assistant", text: reply, meal, validated: null, dismissed: false }]);
     } catch (e) {
       showToast(aiError(e));
-      setCoachMessages((prev) => [...prev, { id: "e-" + Date.now(), role: "assistant", text: aiError(e), meal: null, validated: null }]);
+      setCoachMessages((prev) => [...prev, { id: "e-" + Date.now(), role: "assistant", text: aiError(e), meal: null, validated: null, dismissed: false }]);
     } finally {
       setCoachLoading(false);
     }
   };
 
-  const handleValidateMeal = async (msgId, draft, matchedToDeduct) => {
+  const handleValidateMeal = async (msgId, draft, matchedToDeduct, { sendToHealth = true } = {}) => {
     const calories = Math.round(Number(draft.calories) || 0);
     if (calories <= 0) return;
     const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
@@ -823,7 +833,7 @@ export default function MainScreen() {
     };
 
     let healthConnectId = null;
-    if (coachSettings.coach_health_enabled && healthAvailable && healthPerms?.canWriteNutrition) {
+    if (sendToHealth && coachSettings.coach_health_enabled && healthAvailable && healthPerms?.canWriteNutrition) {
       try {
         const res = await writeNutritionRecord({
           name: mealPayload.name,
@@ -844,7 +854,7 @@ export default function MainScreen() {
 
     try {
       const saved = await addMealLog(db, { ...mealPayload, health_connect_id: healthConnectId });
-      setTodayMeals((prev) => [...prev, saved]);
+      setRecentMeals((prev) => [...prev, saved]);
 
       let deductedCount = 0;
       if (matchedToDeduct.length > 0) {
@@ -987,7 +997,7 @@ export default function MainScreen() {
           <CoachView
             locale={locale}
             inventory={inventory}
-            todayMeals={todayMeals}
+            todayMeals={mergedMeals.todayMeals}
             onDeleteMeal={handleDeleteMeal}
             healthContext={healthContext}
             healthAvailable={healthAvailable}
@@ -1004,6 +1014,7 @@ export default function MainScreen() {
             onSend={handleCoachSend}
             onClearChat={() => setCoachMessages([])}
             onValidateMeal={handleValidateMeal}
+            onDismissMeal={handleDismissMeal}
             onOpenSettings={openSettings}
           />
         ) : (

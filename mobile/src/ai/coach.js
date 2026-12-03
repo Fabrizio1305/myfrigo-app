@@ -58,6 +58,7 @@ export const COACH_SCHEMA = {
 export function buildCoachSystem({
   inventory = [],
   todayMeals = [],
+  previousMeals = [],
   healthContext = null,
   customPrompt = "",
   calorieGoal = null,
@@ -92,20 +93,27 @@ export function buildCoachSystem({
   }
 
   const healthBlock = formatHealthContext(healthContext);
+  const recentBlock = previousMeals.length
+    ? previousMeals
+        .slice(-15)
+        .map((m) => `- ${m.logged_date} (${m.meal_type}) : ${m.name} (${m.calories} kcal, P ${m.protein ?? "?"}g)`)
+        .join("\n")
+    : "";
 
   const sections = [
     `Tu es un coach nutrition personnel bienveillant, concis et pragmatique. Réponds en ${lang}.`,
     customPrompt?.trim() ? `CONSIGNES PERSONNELLES DE L'UTILISATEUR (prioritaires) :\n${customPrompt.trim()}` : "",
     `DATE ET HEURE LOCALES : ${today}${nowTime ? ` ${nowTime}` : ""}`,
-    `REPAS DÉJÀ VALIDÉS AUJOURD'HUI (${summary.calories} kcal · P ${summary.protein}g · G ${summary.carbs}g · L ${summary.fat}g) :\n${mealsLines}` +
+    `REPAS DÉJÀ ENREGISTRÉS AUJOURD'HUI (${summary.calories} kcal · P ${summary.protein}g · G ${summary.carbs}g · L ${summary.fat}g) :\n${mealsLines}` +
       (goalParts.length ? `\n${goalParts.join("\n")}` : ""),
+    recentBlock ? `REPAS DES DERNIERS JOURS (varie les ingrédients et les sources de protéines pour éviter les répétitions) :\n${recentBlock}` : "",
     healthBlock ? `DONNÉES SANTÉ RÉCENTES (Health Connect) :\n${healthBlock}` : "",
     `INVENTAIRE DU FRIGO / PLACARD (numéroté) :\n${invList || "(inventaire vide)"}`,
     `FORMAT DE RÉPONSE (JSON strict, sans markdown autour) :\n` +
       `- "reply" : ta réponse claire et courte en ${lang} (facile à lire et à écouter à voix haute). ` +
       `Ne récite pas la liste complète des calories et macronutriments dans "reply" quand "meal" est rempli (ils s'affichent déjà dans la carte sous ta réponse) ; cite un chiffre uniquement s'il éclaire ton conseil.\n` +
-      `- "meal" : mets null si tu ne fais que discuter, répondre à une question générale ou proposer plusieurs idées vagues. ` +
-      `Remplis "meal" dès que tu estimes un repas précis (repas mangé, photo d'assiette ou d'étiquette nutritionnelle, ou recette retenue et ajustée). ` +
+      `- "meal" : mets null si tu discutes, proposes des idées, réponds à une question, ou si l'utilisateur mentionne un repas déjà enregistré / juste pour info. ` +
+      `Remplis "meal" UNIQUEMENT quand il y a un repas concret non encore enregistré à valider (repas qu'il vient de manger, photo d'assiette ou d'étiquette à logger, ou repas choisi et ajusté prêt à enregistrer). ` +
       `L'utilisateur validera toujours la carte avant l'envoi vers Google Health.\n` +
       `Dans "meal" : calories (kcal), protein/carbs/fat/fiber/sugar (g), sodium (mg), meal_type (breakfast|lunch|dinner|snack|unknown). ` +
       `Dans "meal.ingredients", liste les ingrédients provenant du stock numéroté ci-dessus avec "stock" (le numéro exact, ou null si hors stock / restaurant), "name", "quantity" (ex "200g"), "qty" (nombre) et "unit" (g|kg|ml|cl|dl|l|pcs ou null).`,
@@ -122,6 +130,7 @@ export function coachRequest({
   image = null,
   inventory = [],
   todayMeals = [],
+  previousMeals = [],
   healthContext = null,
   customPrompt = "",
   calorieGoal = null,
@@ -138,6 +147,7 @@ export function coachRequest({
   const system = buildCoachSystem({
     inventory,
     todayMeals,
+    previousMeals,
     healthContext,
     customPrompt,
     calorieGoal,

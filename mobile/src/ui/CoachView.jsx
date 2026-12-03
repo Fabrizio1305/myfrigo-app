@@ -7,7 +7,6 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { compressImage, computeConsumeAction } from "@/app/[locale]/app/lib";
 import { card, inp, btnPrimary, btnSecondary } from "./kit.js";
-import { useSpeech } from "../platform/speech.js";
 import { speakText, stopSpeaking, ttsAvailable } from "../platform/tts.js";
 import { summarizeDayMeals } from "../data/meals.js";
 
@@ -27,8 +26,10 @@ function MealValidationCard({
   healthReady,
   healthEnabled,
   validated,
+  dismissed,
   validating,
   onValidate,
+  onDismiss,
   tc,
 }) {
   const [draft, setDraft] = useState(() => ({
@@ -42,6 +43,9 @@ function MealValidationCard({
     sugar: meal.sugar ?? "",
     sodium: meal.sodium ?? "",
   }));
+
+  const [sendToHealth, setSendToHealth] = useState(() => !!(healthEnabled && healthReady));
+  const [stockOpen, setStockOpen] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState(() => {
     const ids = new Set();
@@ -60,6 +64,17 @@ function MealValidationCard({
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
+
+  if (dismissed) {
+    return (
+      <div
+        data-testid="meal-dismissed-badge"
+        style={{ marginTop: 8, fontSize: 11, color: "var(--muted)", fontStyle: "italic" }}
+      >
+        {tc("meal_dismissed")}
+      </div>
+    );
+  }
 
   if (validated) {
     return (
@@ -90,6 +105,7 @@ function MealValidationCard({
 
   const matchedItems = (meal.matched || []).filter((m) => inventory.some((i) => i.id === m.inventoryId));
   const numInput = { ...inp, padding: "7px 8px", fontSize: 13, textAlign: "center" };
+  const canSendHealth = !!(healthEnabled && healthReady);
 
   return (
     <div
@@ -102,8 +118,18 @@ function MealValidationCard({
         border: "1.5px solid var(--border)",
       }}
     >
-      <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent-strong)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>
-        {tc("meal_card_title")}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: "var(--accent-strong)", textTransform: "uppercase", letterSpacing: 0.4 }}>
+          {tc("meal_card_title")}
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          data-testid="dismiss-meal-btn"
+          style={{ background: "none", border: "none", fontSize: 12, color: "var(--muted)", cursor: "pointer", fontWeight: 700, padding: "2px 4px" }}
+        >
+          ✕ {tc("dismiss_meal")}
+        </button>
       </div>
 
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -156,41 +182,85 @@ function MealValidationCard({
         </div>
       )}
 
+      {canSendHealth && (
+        <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text)", marginBottom: 8, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={sendToHealth}
+            onChange={(e) => setSendToHealth(e.target.checked)}
+            data-testid="meal-send-hc-checkbox"
+          />
+          <span>{tc("send_to_hc_label")}</span>
+        </label>
+      )}
+
       {matchedItems.length > 0 && (
         <div style={{ marginBottom: 10, paddingTop: 6, borderTop: "1px solid var(--border)" }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text)", marginBottom: 5 }}>{tc("deduct_stock_title")}</div>
-          {matchedItems.map((m) => (
-            <label
-              key={m.inventoryId}
-              style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text)", padding: "3px 0", cursor: "pointer" }}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => setStockOpen((v) => !v)}
+              data-testid="toggle-stock-deduct"
+              style={{ background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 700, color: "var(--text)", cursor: "pointer" }}
             >
-              <input
-                type="checkbox"
-                checked={selectedIds.has(m.inventoryId)}
-                onChange={() => toggleIng(m.inventoryId)}
-                data-testid={`deduct-${m.inventoryId}`}
-              />
-              <span>
-                {m.inventoryName}
-                {m.quantity ? <span style={{ color: "var(--muted)" }}> ({m.quantity})</span> : ""}
-              </span>
-            </label>
-          ))}
+              {tc("stock_toggle", { selected: selectedIds.size, total: matchedItems.length })} {stockOpen ? "▲" : "▼"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds(selectedIds.size > 0 ? new Set() : new Set(matchedItems.map((m) => m.inventoryId)))
+              }
+              data-testid="toggle-all-stock"
+              style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: "var(--muted)", cursor: "pointer", fontWeight: 600 }}
+            >
+              {selectedIds.size > 0 ? tc("uncheck_all") : tc("check_all")}
+            </button>
+          </div>
+          {stockOpen && (
+            <div style={{ marginTop: 6 }}>
+              {matchedItems.map((m) => (
+                <label
+                  key={m.inventoryId}
+                  style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text)", padding: "3px 0", cursor: "pointer" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(m.inventoryId)}
+                    onChange={() => toggleIng(m.inventoryId)}
+                    data-testid={`deduct-${m.inventoryId}`}
+                  />
+                  <span>
+                    {m.inventoryName}
+                    {m.quantity ? <span style={{ color: "var(--muted)" }}> ({m.quantity})</span> : ""}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      <button
-        disabled={validating || !Number(draft.calories)}
-        onClick={() => onValidate(draft, matchedItems.filter((m) => selectedIds.has(m.inventoryId)))}
-        data-testid="validate-meal-btn"
-        style={{ ...btnPrimary, padding: "10px 14px", fontSize: 13 }}
-      >
-        {validating
-          ? tc("validating")
-          : healthEnabled && healthReady
-            ? tc("validate_hc_btn")
-            : tc("validate_local_btn")}
-      </button>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button
+          type="button"
+          disabled={validating || !Number(draft.calories)}
+          onClick={() =>
+            onValidate(
+              draft,
+              matchedItems.filter((m) => selectedIds.has(m.inventoryId)),
+              { sendToHealth: canSendHealth && sendToHealth },
+            )
+          }
+          data-testid="validate-meal-btn"
+          style={{ ...btnPrimary, flex: 1, padding: "10px 14px", fontSize: 13 }}
+        >
+          {validating
+            ? tc("validating")
+            : canSendHealth && sendToHealth
+              ? tc("validate_hc_btn")
+              : tc("validate_local_btn")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -215,10 +285,10 @@ export default function CoachView({
   onSend,
   onClearChat,
   onValidateMeal,
+  onDismissMeal,
   onOpenSettings,
 }) {
   const tc = useTranslations("mobile.coach");
-  const tu = useTranslations("mobile.ui");
   const [input, setInput] = useState("");
   const [pendingPhoto, setPendingPhoto] = useState(null); // { data, mimeType, previewUrl }
   const [speakingId, setSpeakingId] = useState(null);
@@ -227,12 +297,6 @@ export default function CoachView({
   const fileRef = useRef(null);
   const endRef = useRef(null);
   const lastAutoSpoken = useRef(null);
-
-  const speech = useSpeech({
-    locale,
-    enabled: true,
-    onFinal: (chunk) => setInput((prev) => (prev.trim() ? `${prev.trim()} ${chunk}` : chunk)),
-  });
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
@@ -281,10 +345,10 @@ export default function CoachView({
     await onSend({ text, image: photo ? { mimeType: photo.mimeType, data: photo.data } : null });
   };
 
-  const handleValidate = async (msgId, draft, matchedToDeduct) => {
+  const handleValidate = async (msgId, draft, matchedToDeduct, opts) => {
     setValidatingId(msgId);
     try {
-      await onValidateMeal(msgId, draft, matchedToDeduct);
+      await onValidateMeal(msgId, draft, matchedToDeduct, opts);
     } finally {
       setValidatingId(null);
     }
@@ -344,13 +408,15 @@ export default function CoachView({
                   <span style={{ color: "var(--muted)" }}> · {m.calories} kcal · {m.protein ?? 0}g P</span>
                   {m.health_connect_id && <span style={{ color: "#059669", marginLeft: 4 }}>✓ GH</span>}
                 </div>
-                <button
-                  onClick={() => onDeleteMeal(m.id)}
-                  aria-label={tc("delete_meal")}
-                  style={{ background: "none", border: "none", color: "var(--faint)", fontSize: 16, cursor: "pointer", padding: "0 4px" }}
-                >
-                  ×
-                </button>
+                {!m.external && (
+                  <button
+                    onClick={() => onDeleteMeal(m.id)}
+                    aria-label={tc("delete_meal")}
+                    style={{ background: "none", border: "none", color: "var(--faint)", fontSize: 16, cursor: "pointer", padding: "0 4px" }}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -461,8 +527,10 @@ export default function CoachView({
                       healthReady={healthReady}
                       healthEnabled={healthEnabled}
                       validated={msg.validated}
+                      dismissed={msg.dismissed}
                       validating={validatingId === msg.id}
-                      onValidate={(draft, matched) => handleValidate(msg.id, draft, matched)}
+                      onValidate={(draft, matched, opts) => handleValidate(msg.id, draft, matched, opts)}
+                      onDismiss={() => onDismissMeal(msg.id)}
                       tc={tc}
                     />
                   )}
@@ -480,24 +548,13 @@ export default function CoachView({
         <div ref={endRef} />
       </div>
 
-      {/* Zone de saisie : photo + micro (dictée avant envoi) + texte + envoyer */}
+      {/* Zone de saisie : photo + texte (dictée via le micro du clavier Android) + envoyer */}
       <div style={{ ...card, padding: 10, marginBottom: 0, position: "sticky", bottom: 68, zIndex: 20 }}>
         {pendingPhoto && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <img src={pendingPhoto.previewUrl} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
             <span style={{ fontSize: 12, color: "var(--muted)", flex: 1 }}>{tc("photo_ready")}</span>
             <button onClick={() => setPendingPhoto(null)} aria-label="×" style={{ background: "none", border: "none", fontSize: 18, color: "var(--muted)", cursor: "pointer" }}>×</button>
-          </div>
-        )}
-
-        {speech.listening && (
-          <div style={{ fontSize: 12, color: "var(--accent-strong)", fontWeight: 700, marginBottom: 6 }}>
-            🎙️ {speech.interim || tu("voice_listening")}
-          </div>
-        )}
-        {speech.error && (
-          <div style={{ fontSize: 11, color: "#dc2626", marginBottom: 6 }}>
-            {speech.error === "permission_denied" ? tu("voice_permission") : tu("voice_error")}
           </div>
         )}
 
@@ -508,34 +565,11 @@ export default function CoachView({
             onClick={() => fileRef.current?.click()}
             aria-label={tc("photo_btn")}
             data-testid="coach-photo-btn"
-            style={{ background: "var(--surface-2)", border: "1.5px solid var(--border)", borderRadius: 10, width: 40, height: 40, fontSize: 18, cursor: "pointer", flexShrink: 0 }}
+            style={{ background: "var(--surface-2)", border: "1.5px solid var(--border)", borderRadius: 10, width: 42, height: 42, fontSize: 18, cursor: "pointer", flexShrink: 0 }}
           >
             📷
           </button>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onPhotoChange} data-testid="coach-photo-input" />
-
-          {speech.available && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={speech.toggle}
-              aria-label={speech.listening ? tu("voice_stop") : tu("voice_speak")}
-              data-testid="coach-mic-btn"
-              style={{
-                background: speech.listening ? "#dc2626" : "var(--surface-2)",
-                color: speech.listening ? "#fff" : "var(--text)",
-                border: "1.5px solid var(--border)",
-                borderRadius: 10,
-                width: 40,
-                height: 40,
-                fontSize: 18,
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              {speech.listening ? "⏹" : "🎙️"}
-            </button>
-          )}
 
           <textarea
             value={input}
@@ -547,9 +581,9 @@ export default function CoachView({
               }
             }}
             placeholder={tc("input_placeholder")}
-            rows={1}
+            rows={2}
             data-testid="coach-input"
-            style={{ ...inp, flex: 1, minHeight: 40, maxHeight: 120, padding: "9px 11px", resize: "none", fontFamily: "inherit", lineHeight: 1.35 }}
+            style={{ ...inp, flex: 1, minHeight: 42, maxHeight: 120, padding: "9px 11px", resize: "none", fontFamily: "inherit", lineHeight: 1.35, fontSize: 14 }}
           />
 
           <button
@@ -563,8 +597,8 @@ export default function CoachView({
               color: "var(--on-accent)",
               border: "none",
               borderRadius: 10,
-              width: 40,
-              height: 40,
+              width: 42,
+              height: 42,
               fontSize: 16,
               fontWeight: 800,
               cursor: "pointer",

@@ -230,4 +230,12 @@ test("coach nutrition : consignes, Health Connect simulé, validation repas + d�
   expect(written[0].protein).toBe(28);
   expect(written[0].carbs).toBe(4);
   expect(written[0].fat).toBe(26);
+
+  // Une seconde proposition peut être ignorée sans rien envoyer
+  await page.getByTestId("coach-input").fill("Une autre idée");
+  await page.getByTestId("coach-send-btn").click();
+  await expect(page.getByTestId("dismiss-meal-btn")).toBeVisible();
+  await page.getByTestId("dismiss-meal-btn").click();
+  await expect(page.getByTestId("meal-dismissed-badge")).toBeVisible();
+  expect(await page.evaluate(() => window.__HC_WRITTEN__.length)).toBe(1);
 });

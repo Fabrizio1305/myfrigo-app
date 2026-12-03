@@ -1,7 +1,7 @@
 // Journal local des repas validés par le coach nutrition.
 // Sert à garder la mémoire de la journée (calories + macros déjà consommées)
 // entre deux échanges et à tracer la synchronisation Health Connect.
-import { localDate, newId, nowIso } from "./rows.js";
+import { addDays, localDate, newId, nowIso } from "./rows.js";
 
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack", "unknown"];
 
@@ -17,6 +17,41 @@ export async function listMealsForDate(db, date = localDate()) {
     "select * from meal_logs where logged_date = ? order by created_at asc",
     [date],
   );
+}
+
+export async function listRecentMeals(db, { days = 3, today = localDate() } = {}) {
+  const since = addDays(today, -Math.max(1, days));
+  return db.query(
+    "select * from meal_logs where logged_date >= ? order by logged_date asc, created_at asc",
+    [since],
+  );
+}
+
+// Fusionne les repas locaux (SQLite) et ceux lus depuis Health Connect (Google Health)
+// sans doublon : un repas déjà poussé par MyFrigo porte son health_connect_id.
+export function mergeHealthMeals(localMeals = [], hcMeals = [], today = localDate()) {
+  const seenHcIds = new Set(localMeals.map((m) => m.health_connect_id).filter(Boolean));
+  const merged = [...localMeals];
+  for (const hc of Array.isArray(hcMeals) ? hcMeals : []) {
+    if (!hc?.logged_date) continue;
+    if (hc.id && seenHcIds.has(hc.id)) continue;
+    merged.push({
+      id: `hc:${hc.id || `${hc.logged_date}-${hc.name}`}`,
+      logged_date: hc.logged_date,
+      meal_type: MEAL_TYPES.includes(hc.meal_type) ? hc.meal_type : "unknown",
+      name: String(hc.name || "Repas").trim(),
+      calories: cleanNum(hc.calories, { int: true }) ?? 0,
+      protein: cleanNum(hc.protein),
+      carbs: cleanNum(hc.carbs),
+      fat: cleanNum(hc.fat),
+      health_connect_id: hc.id || "external",
+      external: true,
+    });
+  }
+  return {
+    todayMeals: merged.filter((m) => m.logged_date === today),
+    previousMeals: merged.filter((m) => m.logged_date < today),
+  };
 }
 
 export async function addMealLog(db, meal) {

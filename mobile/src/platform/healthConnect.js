@@ -8,6 +8,7 @@ const NativeHealthConnect = registerPlugin("HealthConnect");
 const EMPTY_PERMS = {
   granted: [],
   canWriteNutrition: false,
+  canReadNutrition: false,
   canReadWeight: false,
   canReadSleep: false,
   canReadActivity: false,

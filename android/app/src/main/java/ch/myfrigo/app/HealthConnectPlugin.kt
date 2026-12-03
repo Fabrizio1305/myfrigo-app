@@ -42,6 +42,7 @@ class HealthConnectPlugin : Plugin() {
     private var pendingPermCall: PluginCall? = null
 
     private val permWriteNutrition = HealthPermission.getWritePermission(NutritionRecord::class)
+    private val permReadNutrition = HealthPermission.getReadPermission(NutritionRecord::class)
     private val permReadWeight = HealthPermission.getReadPermission(WeightRecord::class)
     private val permReadSleep = HealthPermission.getReadPermission(SleepSessionRecord::class)
     private val permReadTotalCal = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
@@ -50,6 +51,7 @@ class HealthConnectPlugin : Plugin() {
 
     private val allPermissions = setOf(
         permWriteNutrition,
+        permReadNutrition,
         permReadWeight,
         permReadSleep,
         permReadTotalCal,
@@ -88,6 +90,7 @@ class HealthConnectPlugin : Plugin() {
         granted.forEach { arr.put(it) }
         out.put("granted", arr)
         out.put("canWriteNutrition", granted.contains(permWriteNutrition))
+        out.put("canReadNutrition", granted.contains(permReadNutrition))
         out.put("canReadWeight", granted.contains(permReadWeight))
         out.put("canReadSleep", granted.contains(permReadSleep))
         out.put(
@@ -320,6 +323,41 @@ class HealthConnectPlugin : Plugin() {
                         agg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { act.put("activeCalories", it.inKilocalories.roundToInt()) }
                         agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { act.put("totalCalories", it.inKilocalories.roundToInt()) }
                         if (act.length() > 0) out.put("activity", act)
+                    }
+                }
+
+                // 4. Repas des 3 derniers jours (pour mémoire du jour + variété alimentaire)
+                if (granted.contains(permReadNutrition)) {
+                    runCatching {
+                        val resp = client.readRecords(
+                            ReadRecordsRequest(
+                                NutritionRecord::class,
+                                timeRangeFilter = TimeRangeFilter.between(now.minus(Duration.ofDays(3)), now),
+                            )
+                        )
+                        val mealsArr = JSArray()
+                        resp.records.sortedBy { it.startTime }.forEach { r ->
+                            val m = JSObject()
+                            m.put("id", r.metadata.id)
+                            m.put("logged_date", r.startTime.atZone(zone).toLocalDate().toString())
+                            m.put(
+                                "meal_type",
+                                when (r.mealType) {
+                                    MealType.MEAL_TYPE_BREAKFAST -> "breakfast"
+                                    MealType.MEAL_TYPE_LUNCH -> "lunch"
+                                    MealType.MEAL_TYPE_DINNER -> "dinner"
+                                    MealType.MEAL_TYPE_SNACK -> "snack"
+                                    else -> "unknown"
+                                }
+                            )
+                            m.put("name", r.name?.takeIf { it.isNotBlank() } ?: "Repas")
+                            r.energy?.let { m.put("calories", it.inKilocalories.roundToInt()) }
+                            r.protein?.let { m.put("protein", (it.inGrams * 10.0).roundToInt() / 10.0) }
+                            r.totalCarbohydrate?.let { m.put("carbs", (it.inGrams * 10.0).roundToInt() / 10.0) }
+                            r.totalFat?.let { m.put("fat", (it.inGrams * 10.0).roundToInt() / 10.0) }
+                            mealsArr.put(m)
+                        }
+                        if (mealsArr.length() > 0) out.put("recentMeals", mealsArr)
                     }
                 }
 

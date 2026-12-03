@@ -75,6 +75,7 @@ export default function CoachSettingsSection({ db, settings, card, title, hint, 
   const permBadges = hcPerms
     ? [
         [tc("hc_perm_nutrition"), hcPerms.canWriteNutrition],
+        [tc("hc_perm_read_nutrition"), hcPerms.canReadNutrition],
         [tc("hc_perm_weight"), hcPerms.canReadWeight],
         [tc("hc_perm_sleep"), hcPerms.canReadSleep],
         [tc("hc_perm_activity"), hcPerms.canReadActivity],

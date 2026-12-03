@@ -217,7 +217,14 @@
       "hc_partial": "Autorisations Health Connect partielles.",
       "hc_error": "Impossible d'ouvrir Health Connect.",
       "hc_refresh": "Actualiser les données santé",
-      "hc_connected_empty": "Health Connect connecté (aucune donnée récente)"
+      "hc_connected_empty": "Health Connect connecté (aucune donnée récente)",
+      "hc_perm_read_nutrition": "Lecture repas",
+      "dismiss_meal": "Ignorer",
+      "meal_dismissed": "Proposition ignorée",
+      "send_to_hc_label": "Envoyer à Google Health",
+      "stock_toggle": "Stock à déduire : {selected}/{total}",
+      "uncheck_all": "Tout décocher",
+      "check_all": "Tout cocher"
     }
   },
   "app": {
