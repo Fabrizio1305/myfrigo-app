@@ -22,6 +22,7 @@ import ReviewSheet from "../ui/ReviewSheet.jsx";
 import ShoppingView from "../ui/ShoppingView.jsx";
 import FavoritesView from "../ui/FavoritesView.jsx";
 import RecipesView from "../ui/RecipesView.jsx";
+import CoachView from "../ui/CoachView.jsx";
 import OwnRecipeSheet from "../ui/OwnRecipeSheet.jsx";
 import BottomNav from "../ui/BottomNav.jsx";
 import { aboveNav } from "../ui/layout.js";
@@ -36,13 +37,19 @@ import { listShopping, addShopping, toggleShopping, removeShopping } from "../da
 import { listSavedRecipes, addSavedRecipe, deleteSavedRecipe } from "../data/recipes.js";
 import { monthStats as readMonthStats } from "../data/events.js";
 import { getSettings, setSetting } from "../data/settings.js";
+import { listMealsForDate, addMealLog, deleteMealLog } from "../data/meals.js";
 import { addDays, localDate } from "../data/rows.js";
 import { enableReminders, reconcileReminders, reminderPermission, remindersEnabled } from "../platform/reminders.js";
 import { recall, recallBarcode, knownNames, prefill } from "../data/memory.js";
 import { scanBarcode } from "../platform/barcode.js";
 import { lookupProduct } from "../platform/openfoodfacts.js";
 import { parseRequest, parseResult, scanRequest, scanResult, recipesRequest, recipesResult, checkRequest, checkResult } from "../ai/tasks.js";
+import { coachRequest, parseCoachResult } from "../ai/coach.js";
 import { runGemini, hasGeminiKey } from "../platform/gemini.js";
+import {
+  healthAvailability, checkHealthPermissions, requestHealthPermissions,
+  readHealthContext, writeNutritionRecord,
+} from "../platform/healthConnect.js";
 
 const PUSH_DISMISSED = "push-dismissed";
 
@@ -121,6 +128,21 @@ export default function MainScreen() {
   const [inlineConsumeSelection, setInlineConsumeSelection] = useState(new Set());
   const inlineConsumeRejected = useRef(false);
 
+  // ── Coach nutrition & Health Connect ──
+  const [todayMeals, setTodayMeals] = useState([]);
+  const [coachSettings, setCoachSettings] = useState({
+    coach_prompt: "",
+    coach_calorie_goal: null,
+    coach_protein_goal: null,
+    coach_auto_speak: false,
+    coach_health_enabled: true,
+  });
+  const [healthAvailable, setHealthAvailable] = useState(false);
+  const [healthPerms, setHealthPerms] = useState(null);
+  const [healthContext, setHealthContext] = useState(null);
+  const [coachMessages, setCoachMessages] = useState([]);
+  const [coachLoading, setCoachLoading] = useState(false);
+
   const showToast = (msg) => setToast(msg);
 
   const [pendingWrites] = useState(() => createPendingWrite({
@@ -159,19 +181,41 @@ export default function MainScreen() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [inv, shop, recipes, settings, stats] = await Promise.all([
-        listIngredients(db), listShopping(db), listSavedRecipes(db), getSettings(db), readMonthStats(db),
+      const [inv, shop, recipes, settings, stats, meals] = await Promise.all([
+        listIngredients(db), listShopping(db), listSavedRecipes(db), getSettings(db), readMonthStats(db), listMealsForDate(db, localDate()),
       ]);
       if (!active) return;
       setInventory(inv);
       setShopping(shop);
       setSavedRecipes(recipes);
+      setTodayMeals(meals);
       setCustomLocations(settings.custom_locations);
+      setCoachSettings({
+        coach_prompt: settings.coach_prompt,
+        coach_calorie_goal: settings.coach_calorie_goal,
+        coach_protein_goal: settings.coach_protein_goal,
+        coach_auto_speak: settings.coach_auto_speak,
+        coach_health_enabled: settings.coach_health_enabled,
+      });
       if (settings.preferred_cuisines.length) setSelectedCuisines(settings.preferred_cuisines);
       setNames(await knownNames(db));
       setBilanCurrency(settings.bilan_currency);
       setMonthStats(stats);
       setLoaded(true);
+      if (settings.coach_health_enabled) {
+        healthAvailability().then(async (avail) => {
+          if (!active) return;
+          setHealthAvailable(avail.available);
+          if (!avail.available) return;
+          const perms = await checkHealthPermissions();
+          if (!active) return;
+          setHealthPerms(perms);
+          if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity) {
+            const ctx = await readHealthContext();
+            if (active) setHealthContext(ctx);
+          }
+        }).catch(() => {});
+      }
       // Carte « Recevoir une notification » (celle du site) : proposée tant que
       // les rappels ne sont ni activés, ni refusés, ni écartés.
       let dismissed = false;
@@ -691,6 +735,156 @@ export default function MainScreen() {
     return true;
   };
 
+  // ── Coach nutrition ──
+  const refreshHealth = async () => {
+    try {
+      const ctx = await readHealthContext();
+      setHealthContext(ctx);
+    } catch {
+      /* Health Connect indisponible */
+    }
+  };
+
+  const authorizeHealth = async () => {
+    try {
+      const perms = await requestHealthPermissions();
+      setHealthPerms(perms);
+      if (perms.canReadWeight || perms.canReadSleep || perms.canReadActivity) {
+        await refreshHealth();
+      }
+      showToast(perms.canWriteNutrition ? tm("coach.hc_granted") : tm("coach.hc_partial"));
+    } catch {
+      showToast(tm("coach.hc_error"));
+    }
+  };
+
+  const toggleCoachAutoSpeak = async (enabled) => {
+    setCoachSettings((prev) => ({ ...prev, coach_auto_speak: enabled }));
+    await setSetting(db, "coach_auto_speak", enabled).catch(() => {});
+  };
+
+  const handleDeleteMeal = async (id) => {
+    try {
+      await deleteMealLog(db, id);
+      setTodayMeals((prev) => prev.filter((m) => m.id !== id));
+    } catch (err) {
+      await failed(err);
+    }
+  };
+
+  const handleCoachSend = async ({ text, image }) => {
+    if (coachLoading) return;
+    const now = new Date();
+    const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const userMsg = { id: "u-" + Date.now(), role: "user", text: text || tm("coach.photo_sent"), hasImage: !!image };
+    const history = coachMessages;
+    setCoachMessages((prev) => [...prev, userMsg]);
+    setCoachLoading(true);
+    try {
+      const task = coachRequest({
+        messages: history,
+        userText: text,
+        image,
+        inventory,
+        todayMeals,
+        healthContext: coachSettings.coach_health_enabled ? healthContext : null,
+        customPrompt: coachSettings.coach_prompt,
+        calorieGoal: coachSettings.coach_calorie_goal,
+        proteinGoal: coachSettings.coach_protein_goal,
+        language: locale,
+        today: localDate(now),
+        nowTime,
+      });
+      const raw = await runGemini(task);
+      const { reply, meal } = parseCoachResult(raw, task.inv, now);
+      setCoachMessages((prev) => [...prev, { id: "a-" + Date.now(), role: "assistant", text: reply, meal, validated: null }]);
+    } catch (e) {
+      showToast(aiError(e));
+      setCoachMessages((prev) => [...prev, { id: "e-" + Date.now(), role: "assistant", text: aiError(e), meal: null, validated: null }]);
+    } finally {
+      setCoachLoading(false);
+    }
+  };
+
+  const handleValidateMeal = async (msgId, draft, matchedToDeduct) => {
+    const calories = Math.round(Number(draft.calories) || 0);
+    if (calories <= 0) return;
+    const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
+    const mealPayload = {
+      name: String(draft.name || "").trim() || tm("coach.default_meal_name"),
+      meal_type: draft.meal_type || "unknown",
+      calories,
+      protein: numOrNull(draft.protein),
+      carbs: numOrNull(draft.carbs),
+      fat: numOrNull(draft.fat),
+      fiber: numOrNull(draft.fiber),
+      sugar: numOrNull(draft.sugar),
+      sodium: numOrNull(draft.sodium),
+    };
+
+    let healthConnectId = null;
+    if (coachSettings.coach_health_enabled && healthAvailable && healthPerms?.canWriteNutrition) {
+      try {
+        const res = await writeNutritionRecord({
+          name: mealPayload.name,
+          mealType: mealPayload.meal_type,
+          calories: mealPayload.calories,
+          protein: mealPayload.protein,
+          carbs: mealPayload.carbs,
+          fat: mealPayload.fat,
+          fiber: mealPayload.fiber,
+          sugar: mealPayload.sugar,
+          sodium: mealPayload.sodium,
+        });
+        healthConnectId = res?.id || "synced";
+      } catch {
+        showToast(tm("coach.hc_write_fallback"));
+      }
+    }
+
+    try {
+      const saved = await addMealLog(db, { ...mealPayload, health_connect_id: healthConnectId });
+      setTodayMeals((prev) => [...prev, saved]);
+
+      let deductedCount = 0;
+      if (matchedToDeduct.length > 0) {
+        const actions = aggregateMatched(matchedToDeduct)
+          .map((m) => {
+            const item = inventory.find((i) => i.id === m.inventoryId);
+            return { item, action: computeConsumeAction(m, item) };
+          })
+          .filter(({ item }) => item);
+        if (actions.length > 0) {
+          const res = await consumeIngredients(db, actions);
+          setInventory((prev) => res.updated.reduce(upsertById, prev.filter((i) => !res.removedIds.includes(i.id))));
+          if (res.shopping.length) setShopping((prev) => res.shopping.reduce(upsertById, prev));
+          deductedCount = actions.length;
+          afterStockChange();
+        }
+      }
+
+      setCoachMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                validated: {
+                  name: saved.name,
+                  calories: saved.calories,
+                  protein: saved.protein,
+                  healthSynced: !!healthConnectId,
+                  deductedCount,
+                },
+              }
+            : m,
+        ),
+      );
+      showToast(healthConnectId ? tm("coach.validated_hc_toast") : tm("coach.validated_local_toast"));
+    } catch (err) {
+      await failed(err);
+    }
+  };
+
   // ── Bouton retour Android : feuilles et modes d'abord ──
   useBackHandler(addOpen, () => setAddOpen(false));
   useBackHandler(!!editItem, closeEdit);
@@ -723,6 +917,7 @@ export default function MainScreen() {
 
   const tabs = [
     ["inventory", t("tab_inventory")],
+    ["coach", tm("coach.tab")],
     ["recipes", t("tab_recipes")],
     ["favorites", t("tab_favorites")],
     ["shopping", t("tab_shopping")],
@@ -787,6 +982,37 @@ export default function MainScreen() {
             dismissPush={() => { try { localStorage.setItem(PUSH_DISMISSED, "1"); } catch {} setPushState("hidden"); }}
           />
         )}
+
+        {tab === "coach" && (hasKey ? (
+          <CoachView
+            locale={locale}
+            inventory={inventory}
+            todayMeals={todayMeals}
+            onDeleteMeal={handleDeleteMeal}
+            healthContext={healthContext}
+            healthAvailable={healthAvailable}
+            healthPerms={healthPerms}
+            healthEnabled={coachSettings.coach_health_enabled}
+            onAuthorizeHealth={authorizeHealth}
+            onRefreshHealth={refreshHealth}
+            calorieGoal={coachSettings.coach_calorie_goal}
+            proteinGoal={coachSettings.coach_protein_goal}
+            autoSpeak={coachSettings.coach_auto_speak}
+            onToggleAutoSpeak={toggleCoachAutoSpeak}
+            messages={coachMessages}
+            loading={coachLoading}
+            onSend={handleCoachSend}
+            onClearChat={() => setCoachMessages([])}
+            onValidateMeal={handleValidateMeal}
+            onOpenSettings={openSettings}
+          />
+        ) : (
+          <div data-testid="ai-no-key" style={{ ...card, padding: 16, fontSize: 14, lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>{tm("coach.no_key_title")}</div>
+            <div style={{ marginBottom: 12, color: "var(--muted)" }}>{tm("coach.no_key_hint")}</div>
+            <button onClick={openSettings} style={btnPrimary}>{tm("ai.no_key_btn")}</button>
+          </div>
+        ))}
 
         {tab === "recipes" && (hasKey ? (
           <RecipesView

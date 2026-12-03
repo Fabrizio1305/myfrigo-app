@@ -55,7 +55,21 @@ async function fakeGemini(route) {
   const body = JSON.parse(req.postData());
   const schema = JSON.stringify(body.generationConfig.responseJsonSchema || {});
   let text;
-  if (schema.includes("ingredients")) {
+  if (schema.includes('"meal"')) {
+    text = JSON.stringify({
+      reply: "Bon choix ! Voici l'estimation pour ton omelette.",
+      meal: {
+        name: "Omelette 3 oeufs",
+        meal_type: "lunch",
+        calories: 380,
+        protein: 28,
+        carbs: 4,
+        fat: 26,
+        fiber: 0,
+        ingredients: [{ stock: 2, name: "Oeufs", quantity: "3", qty: 3, unit: "pcs" }],
+      },
+    });
+  } else if (schema.includes("ingredients")) {
     text = JSON.stringify({ ingredients: [{ name: "lait", quantity: "2 dl", qty: 2, unit: "dl", staple: false, stock: 1 }, { name: "farine", quantity: "100 g", qty: 100, unit: "g", staple: false, stock: null }] });
   } else if (schema.includes("items")) {
     text = JSON.stringify({ items: [
@@ -158,4 +172,62 @@ test("kDrive : liaison, copie, restauration du carnet depuis la copie", async ()
   expect(await page.evaluate(() => window.__myfrigo.fingerprint())).toBe(before);
   // Aucun autre service que Gemini et kDrive n'a été appelé.
   expect([...new Set(external)].sort()).toEqual(["api.infomaniak.com", "generativelanguage.googleapis.com"]);
+});
+
+test("coach nutrition : consignes, Health Connect simulé, validation repas + déstockage", async () => {
+  // Simule le pont natif Health Connect dans le navigateur de test.
+  await page.evaluate(() => {
+    window.__HC_WRITTEN__ = [];
+    window.__MYFRIGO_HEALTH_MOCK__ = {
+      isAvailable: async () => ({ available: true, status: "available" }),
+      checkPermissions: async () => ({
+        granted: ["write_nutrition", "read_weight", "read_sleep", "read_steps"],
+        canWriteNutrition: true,
+        canReadWeight: true,
+        canReadSleep: true,
+        canReadActivity: true,
+        allGranted: true,
+      }),
+      readContext: async () => ({
+        available: true,
+        weight: { latestKg: 78.5, latestDate: "2026-12-03", delta30dKg: -0.5 },
+        sleep: { lastNightMinutes: 440, avg7dMinutes: 430 },
+        activity: { steps: 5200, activeCalories: 350, totalCalories: 2100 },
+      }),
+      writeNutrition: async (meal) => {
+        window.__HC_WRITTEN__.push(meal);
+        return { id: "hc-test-1" };
+      },
+    };
+  });
+
+  // Réglages Coach (déjà sur l'écran Réglages après le test kDrive)
+  await page.getByTestId("coach-prompt-input").fill("Objectif 140g protéines, réponses courtes.");
+  await page.getByTestId("coach-cal-goal").fill("2200");
+  await page.getByTestId("coach-prot-goal").fill("140");
+  await page.getByTestId("coach-settings-save").click();
+  await page.getByTestId("settings-back").click();
+
+  // Onglet Coach : contexte Health Connect visible + échange + validation éditée
+  await page.getByTestId("tab-coach").click();
+  await expect(page.getByTestId("coach-hc-chips")).toContainText("78.5 kg");
+  await expect(page.getByTestId("coach-hc-chips")).toContainText("7h20");
+
+  await page.getByTestId("coach-input").fill("J'ai mangé une omelette avec 3 oeufs");
+  await page.getByTestId("coach-send-btn").click();
+
+  await expect(page.getByTestId("meal-validation-card")).toBeVisible();
+  // Ajustement manuel avant validation
+  await page.getByTestId("meal-kcal-input").fill("400");
+  await page.getByTestId("validate-meal-btn").click();
+
+  await expect(page.getByTestId("meal-validated-badge")).toContainText("400 kcal");
+  await expect(page.getByTestId("coach-today-summary")).toContainText("400 / 2200 kcal");
+
+  const written = await page.evaluate(() => window.__HC_WRITTEN__);
+  expect(written.length).toBe(1);
+  expect(written[0].calories).toBe(400);
+  expect(written[0].protein).toBe(28);
+  expect(written[0].carbs).toBe(4);
+  expect(written[0].fat).toBe(26);
 });

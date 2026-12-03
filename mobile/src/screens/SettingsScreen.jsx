@@ -17,6 +17,7 @@ import { listBackups, readBackup, saveBackup } from "../platform/backups.js";
 import { enableReminders, disableReminders, reconcileReminders, remindersStatus, sendTestReminder } from "../platform/reminders.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import AiKeySection from "../components/AiKeySection.jsx";
+import CoachSettingsSection from "../components/CoachSettingsSection.jsx";
 import { THEMES, themePref, setThemePref } from "../ui/theme.js";
 import KdriveSection from "../components/KdriveSection.jsx";
 
@@ -35,6 +36,7 @@ export default function SettingsScreen() {
   const { db, locale, storedLanguage, changeLanguage, tMobile } = useAppContext();
   const [toast, setToast] = useState("");
   const [locations, setLocations] = useState([]);
+  const [settingsData, setSettingsData] = useState(null);
   const [newLabel, setNewLabel] = useState("");
   const [newIcon, setNewIcon] = useState("");
   const [counts, setCounts] = useState(null);
@@ -53,6 +55,7 @@ export default function SettingsScreen() {
       remindersStatus(),
     ]);
     setLocations(settings.custom_locations);
+    setSettingsData(settings);
     setCounts(data.manifest.counts);
     setBackups(list);
     setReminders(status);
@@ -176,6 +179,8 @@ export default function SettingsScreen() {
         </div>
 
         <AiKeySection card={card} title={title} hint={hint} onToast={setToast} />
+
+        <CoachSettingsSection db={db} settings={settingsData} card={card} title={title} hint={hint} onToast={setToast} onUpdated={refresh} />
 
         <div style={card}>
           <div style={title}>{tm("reminders_section")}</div>

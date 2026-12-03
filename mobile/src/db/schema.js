@@ -8,7 +8,7 @@
 // Chaque entrée de MIGRATIONS est appliquée dans UNE transaction avec son
 // enregistrement dans schema_migrations : soit tout, soit rien.
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const MIGRATIONS = [
   {
@@ -84,9 +84,34 @@ create index item_memory_barcode on item_memory(barcode);
       await seedMemoryFromStock(db);
     },
   },
+  {
+    // Journal local des repas validés par le coach nutrition : sert de mémoire de la
+    // journée (injectée dans le contexte du coach) et trace l'identifiant Health Connect.
+    version: 3,
+    name: "journal_repas",
+    sql: `
+create table meal_logs (
+  id text primary key,
+  logged_date text not null,
+  meal_type text not null default 'unknown',
+  name text not null,
+  calories integer not null default 0,
+  protein real,
+  carbs real,
+  fat real,
+  fiber real,
+  sugar real,
+  sodium real,
+  health_connect_id text,
+  created_at text not null
+);
+create index meal_logs_date on meal_logs(logged_date);
+`,
+  },
 ];
 
 // Tables de données (hors schema_migrations), dans l'ordre d'insertion.
 // Sert à l'export, à la restauration et aux contrôles d'intégrité.
-export const DATA_TABLES = ["ingredients", "shopping_list", "saved_recipes", "inventory_events", "settings", "item_memory"];
+export const DATA_TABLES = ["ingredients", "shopping_list", "saved_recipes", "inventory_events", "settings", "item_memory", "meal_logs"];
+export const DATA_TABLES_V2 = ["ingredients", "shopping_list", "saved_recipes", "inventory_events", "settings", "item_memory"];
 export const DATA_TABLES_V1 = ["ingredients", "shopping_list", "saved_recipes", "inventory_events", "settings"];

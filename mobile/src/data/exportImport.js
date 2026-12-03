@@ -13,7 +13,7 @@
 // réelle en une transaction. Une copie de secours de l'état courant est écrite
 // avant le remplacement.
 
-import { DATA_TABLES, DATA_TABLES_V1, SCHEMA_VERSION } from "../db/schema.js";
+import { DATA_TABLES, DATA_TABLES_V1, DATA_TABLES_V2, SCHEMA_VERSION } from "../db/schema.js";
 import { runMigrations } from "../db/migrations.js";
 
 export const EXPORT_FORMAT = "myfrigo-local-export";
@@ -23,7 +23,8 @@ export const EXPORT_FORMAT_VERSION = 1;
 // ancienne reste restaurable dans une application plus récente.
 const TABLES_BY_SCHEMA = {
   1: DATA_TABLES_V1,
-  2: DATA_TABLES,
+  2: DATA_TABLES_V2,
+  3: DATA_TABLES,
 };
 
 export function tablesForSchema(version) {
@@ -170,6 +171,13 @@ export async function verifyBundle(bundle, { schemaVersion = SCHEMA_VERSION } = 
       memo.add(r.name_key);
       requireText(r, "name", "Mémoire");
       requireText(r, "location", "Mémoire");
+    }
+  }
+  if (bundle.schemaVersion >= 3) {
+    ids(data.meal_logs, "Repas");
+    for (const r of data.meal_logs) {
+      requireText(r, "name", "Repas");
+      requireDateOrNull(r, "logged_date", "Repas");
     }
   }
   const keys = new Set();

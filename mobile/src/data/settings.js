@@ -5,6 +5,11 @@ export const DEFAULT_SETTINGS = {
   custom_locations: [],
   bilan_currency: "CHF",
   preferred_cuisines: [], // cuisines cochées dans Recettes, gardées d'une fois sur l'autre
+  coach_prompt: "", // consignes personnelles du coach (ex. prompt de Gem), gardées sur le téléphone
+  coach_calorie_goal: null, // objectif journalier kcal (optionnel)
+  coach_protein_goal: null, // objectif journalier protéines en g (optionnel)
+  coach_auto_speak: false, // lire automatiquement les réponses du coach à voix haute
+  coach_health_enabled: true, // utiliser Health Connect (lecture poids/sommeil/activité + écriture repas)
 };
 
 export const LANGUAGES = ["fr", "en", "de", "it"];
@@ -28,6 +33,19 @@ function clean(key, value) {
       }))
       .filter((l) => l.id && l.label && !BUILTIN_LOCATIONS.includes(l.id));
   }
+  if (key === "coach_prompt") return String(value ?? "").slice(0, 8000);
+  if (key === "coach_calorie_goal") {
+    if (value === null || value === undefined || value === "") return null;
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n >= 500 && n <= 8000 ? n : null;
+  }
+  if (key === "coach_protein_goal") {
+    if (value === null || value === undefined || value === "") return null;
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n >= 10 && n <= 500 ? n : null;
+  }
+  if (key === "coach_auto_speak") return value === true;
+  if (key === "coach_health_enabled") return value !== false;
   throw new Error(`réglage inconnu : ${key}`);
 }
 

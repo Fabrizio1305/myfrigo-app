@@ -32,10 +32,10 @@ export function setGeminiKey(key) {
 const fail = (code, extra) => Object.assign(new Error(code), { code, ...extra });
 
 // Corps de la requête (pur, testé). thinking : niveau officiel Gemini 3+ (« minimal », « low », « medium », « high »).
-export function geminiBody({ system, prompt, schema, image, thinking, maxTokens = 8192 }) {
+export function geminiBody({ system, prompt, contents, schema, image, thinking, maxTokens = 8192 }) {
   return {
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [...(image ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : []), { text: prompt }] }],
+    contents: contents || [{ role: "user", parts: [...(image ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : []), { text: prompt }] }],
     generationConfig: {
       maxOutputTokens: maxTokens,
       ...(schema ? { responseMimeType: "application/json", responseJsonSchema: schema } : {}),

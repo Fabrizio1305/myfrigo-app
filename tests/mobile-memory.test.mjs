@@ -63,12 +63,12 @@ test("migration v1 → v2 : la mémoire est amorcée avec le stock existant", as
   const today = localDate();
   await db.run("insert into ingredients (id, name, quantity, location, expiry, expiry_estimated, created_at) values ('a', 'Lait', '1l', 'frigo', ?, 0, ?)", [addDays(today, 7), new Date().toISOString()]);
   await runMigrations(db);
-  assert.equal(await currentSchemaVersion(db), 2);
+  assert.equal(await currentSchemaVersion(db), 3);
   const m = await recall(db, "lait");
   assert.deepEqual([m.location, m.quantity, m.shelf_days], ["frigo", "1l", 7]);
 });
 
-test("un export v1 (ancien APK, carnet du site) se restaure dans l'app v2, mémoire comprise", async () => {
+test("un export v1 (ancien APK, carnet du site) se restaure dans l'app courante, mémoire comprise", async () => {
   const data = {
     ingredients: [{ id: "a", name: "Riz", quantity: "1kg", location: "placard", expiry: null, expiry_estimated: 0, created_at: "2026-10-01T10:00:00.000Z" }],
     shopping_list: [], saved_recipes: [], inventory_events: [], settings: [],
@@ -79,9 +79,9 @@ test("un export v1 (ancien APK, carnet du site) se restaure dans l'app v2, mémo
   assert.equal(counts.ingredients, 1);
   assert.equal(counts.item_memory, 1);
   assert.equal((await recall(db, "riz")).quantity, "1kg");
-  const v2 = await buildExportBundle(db);
-  assert.equal(v2.schemaVersion, 2);
-  assert.equal(v2.manifest.counts.item_memory, 1);
+  const exported = await buildExportBundle(db);
+  assert.equal(exported.schemaVersion, 3);
+  assert.equal(exported.manifest.counts.item_memory, 1);
 });
 
 test("Open Food Facts : nom dans la langue, emplacement déduit des catégories, code invalide refusé", async () => {
