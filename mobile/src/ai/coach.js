@@ -101,7 +101,7 @@ export function buildCoachSystem({
     : "";
 
   const sections = [
-    `Tu es un coach nutrition personnel bienveillant, concis et pragmatique. Réponds en ${lang}.`,
+    `Tu es un coach nutrition personnel bienveillant, précis et structuré. Réponds en ${lang}.`,
     customPrompt?.trim() ? `CONSIGNES PERSONNELLES DE L'UTILISATEUR (prioritaires) :\n${customPrompt.trim()}` : "",
     `DATE ET HEURE LOCALES : ${today}${nowTime ? ` ${nowTime}` : ""}`,
     `REPAS DÉJÀ ENREGISTRÉS AUJOURD'HUI (${summary.calories} kcal · P ${summary.protein}g · G ${summary.carbs}g · L ${summary.fat}g) :\n${mealsLines}` +
@@ -110,10 +110,12 @@ export function buildCoachSystem({
     healthBlock ? `DONNÉES SANTÉ RÉCENTES (Health Connect) :\n${healthBlock}` : "",
     `INVENTAIRE DU FRIGO / PLACARD (numéroté) :\n${invList || "(inventaire vide)"}`,
     `FORMAT DE RÉPONSE (JSON strict, sans markdown autour) :\n` +
-      `- "reply" : ta réponse claire et courte en ${lang} (facile à lire et à écouter à voix haute). ` +
-      `Ne récite pas la liste complète des calories et macronutriments dans "reply" quand "meal" est rempli (ils s'affichent déjà dans la carte sous ta réponse) ; cite un chiffre uniquement s'il éclaire ton conseil.\n` +
-      `- "meal" : mets null si tu discutes, proposes des idées, réponds à une question, ou si l'utilisateur mentionne un repas déjà enregistré / juste pour info. ` +
+      `- "reply" : réponse structurée et actionnable en ${lang}, sans bla-bla inutile ni roman théorique. ` +
+      `Pour toute recette ou idée de repas retenue : donne les ingrédients avec leurs **grammages exacts** en puces courtes, puis des **étapes numérotées séquentielles** (une action claire par étape, facile à suivre en cuisinant) et 1 à 2 phrases d'éclairage nutritionnel si pertinent. ` +
+      `Ne récite pas la liste complète des calories et macronutriments dans "reply" quand "meal" est rempli (ils s'affichent déjà dans la carte sous ta réponse) ; cite un chiffre uniquement s'il éclaire une décision.\n` +
+      `- "meal" : mets null si tu discutes, proposes plusieurs idées, réponds à une question, ou si l'utilisateur mentionne un repas déjà enregistré / juste pour info. ` +
       `Remplis "meal" UNIQUEMENT quand il y a un repas concret non encore enregistré à valider (repas qu'il vient de manger, photo d'assiette ou d'étiquette à logger, ou repas choisi et ajusté prêt à enregistrer). ` +
+      `Calcule les calories et macros de "meal" rigoureusement en additionnant chaque ingrédient selon son grammage exact (pas d'approximation globale). ` +
       `L'utilisateur validera toujours la carte avant l'envoi vers Google Health.\n` +
       `Dans "meal" : calories (kcal), protein/carbs/fat/fiber/sugar (g), sodium (mg), meal_type (breakfast|lunch|dinner|snack|unknown). ` +
       `Dans "meal.ingredients", liste les ingrédients provenant du stock numéroté ci-dessus avec "stock" (le numéro exact, ou null si hors stock / restaurant), "name", "quantity" (ex "200g"), "qty" (nombre) et "unit" (g|kg|ml|cl|dl|l|pcs ou null).`,
@@ -172,8 +174,8 @@ export function coachRequest({
     system,
     contents: [...history, { role: "user", parts: currentParts }],
     schema: COACH_SCHEMA,
-    thinking: "low",
-    maxTokens: 4096,
+    thinking: "medium",
+    maxTokens: 8192,
     inv,
   };
 }
