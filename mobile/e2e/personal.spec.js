@@ -238,4 +238,10 @@ test("coach nutrition : consignes, Health Connect simulé, validation repas + d�
   await page.getByTestId("dismiss-meal-btn").click();
   await expect(page.getByTestId("meal-dismissed-badge")).toBeVisible();
   expect(await page.evaluate(() => window.__HC_WRITTEN__.length)).toBe(1);
+
+  // Aller dans Réglages puis revenir conserve l'onglet Coach et la discussion en cours
+  await page.getByTestId("open-settings").click();
+  await page.getByTestId("settings-back").click();
+  await expect(page.getByTestId("coach-view")).toBeVisible();
+  await expect(page.getByTestId("meal-validated-badge")).toContainText("400 kcal");
 });

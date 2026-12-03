@@ -52,6 +52,27 @@ import {
 } from "../platform/healthConnect.js";
 
 const PUSH_DISMISSED = "push-dismissed";
+const COACH_CHAT_KEY = "myfrigo.coach.chat";
+const TAB_KEY = "myfrigo.active.tab";
+
+function loadCoachChat() {
+  try {
+    const raw = localStorage.getItem(COACH_CHAT_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadActiveTab() {
+  try {
+    const t = sessionStorage.getItem(TAB_KEY);
+    return ["inventory", "coach", "recipes", "favorites", "shopping"].includes(t) ? t : "inventory";
+  } catch {
+    return "inventory";
+  }
+}
 
 export default function MainScreen() {
   const t = useTranslations("app");
@@ -66,7 +87,7 @@ export default function MainScreen() {
   const [customLocations, setCustomLocations] = useState([]);
   const [bilanCurrency, setBilanCurrency] = useState("CHF");
   const [monthStats, setMonthStats] = useState(null);
-  const [tab, setTab] = useState("inventory");
+  const [tab, setTab] = useState(loadActiveTab);
   const [toast, setToast] = useState("");
   const [undoAction, setUndoAction] = useState(null);
   const [undoMessage, setUndoMessage] = useState("");
@@ -140,8 +161,19 @@ export default function MainScreen() {
   const [healthAvailable, setHealthAvailable] = useState(false);
   const [healthPerms, setHealthPerms] = useState(null);
   const [healthContext, setHealthContext] = useState(null);
-  const [coachMessages, setCoachMessages] = useState([]);
+  const [coachMessages, setCoachMessages] = useState(loadCoachChat);
   const [coachLoading, setCoachLoading] = useState(false);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(TAB_KEY, tab); } catch {}
+  }, [tab]);
+
+  useEffect(() => {
+    try {
+      if (coachMessages.length) localStorage.setItem(COACH_CHAT_KEY, JSON.stringify(coachMessages.slice(-30)));
+      else localStorage.removeItem(COACH_CHAT_KEY);
+    } catch {}
+  }, [coachMessages]);
 
   const showToast = (msg) => setToast(msg);
 
