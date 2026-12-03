@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- allowBackup=false : le localStorage du WebView contient la clé Gemini et le
+         jeton kDrive ; les sauvegardes du carnet passent par kDrive / export. -->
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <!-- Lecteur de code-barres Google (ML Kit) téléchargé avec l'app : pas de permission caméra. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissions (usage personnel, docs/ARRET-2026-10.md). Le carnet vit sur
+         l'appareil et fonctionne sans réseau. INTERNET sert seulement à l'IA (Gemini,
+         avec la clé de l'utilisateur) et aux copies kDrive, hôtes limités par la CSP
+         de mobile/index.html. POST_NOTIFICATIONS : rappels de péremption locaux
+         (Android 13+), demandée seulement quand l'utilisateur les active. RECORD_AUDIO
+         (dictée) vient du plugin de reconnaissance vocale, demandée au premier micro. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarmes EXACTES retirées : un rappel à 9 h à quelques minutes près suffit,
+         et Google Play réserve cette permission aux apps de réveil/agenda. Le
+         plugin se rabat alors sur une alarme inexacte autorisée en veille. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+</manifest>

@@ -1,0 +1,71 @@
+/* Thème de l'app embarquée (refonte téléphone, 25/10) : une couleur d'accent (orange), des
+   neutres, et un mode sombre. Clair par défaut ; sombre si le téléphone l'est (Auto) ou si
+   l'utilisateur le choisit (Réglages → Apparence → data-theme sur <html>). */
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-2: #f5f5f4;
+  --text: #1c1917;
+  --muted: #78716c;
+  --faint: #a8a29e;
+  --border: #e7e5e4;
+  --accent: #ea580c;
+  --accent-strong: #c2410c;
+  --accent-soft: #fff7ed;
+  --accent-border: #fed7aa;
+  --on-accent: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --header: #1c1917;
+  --header-text: #ffffff;
+  --header-muted: #a8a29e;
+  --shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  --sheet-shadow: 0 -4px 30px rgba(0, 0, 0, 0.18);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #121110;
+  --surface: #1e1c1a;
+  --surface-2: #2a2725;
+  --text: #f5f5f4;
+  --muted: #a8a29e;
+  --faint: #78716c;
+  --border: #3a3633;
+  --accent: #fb923c;
+  --accent-strong: #f97316;
+  --accent-soft: #3a2215;
+  --accent-border: #7c3a12;
+  --on-accent: #1c1917;
+  --danger: #f87171;
+  --danger-soft: #3f1d1d;
+  --warn: #fbbf24;
+  --warn-soft: #3a2e12;
+  --ok: #4ade80;
+  --ok-soft: #14301f;
+  --header: #0c0a09;
+  --header-text: #f5f5f4;
+  --header-muted: #a8a29e;
+  --shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  --sheet-shadow: 0 -4px 30px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Recettes (Markdown) : mêmes règles que le site, couleurs du thème. */
+.recipe { color: var(--text); }
+.recipe h1, .recipe h2, .recipe h3, .recipe strong { color: var(--accent-strong); }
+
+/* Feuilles du bas : le fond du dialogue reste l'assombrissement, le contenu suit le thème. */
+.app-modal > div { color: var(--text); }
+
+input, select, textarea { color: var(--text); }
+input::placeholder, textarea::placeholder { color: var(--faint); }

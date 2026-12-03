@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bleu nuit du logo (public/icon-512.png) : le fond adaptatif se fond avec l'icône. -->
+    <color name="ic_launcher_background">#1A1D36</color>
+    <!-- Écran de lancement : même brun-noir que l'en-tête de l'app. -->
+    <color name="splash_background">#1C1917</color>
+</resources>

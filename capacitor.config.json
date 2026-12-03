@@ -1,0 +1,17 @@
+{
+  "appId": "ch.myfrigo.app",
+  "appName": "MyFrigo",
+  "webDir": "mobile/dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#1c1917"
+  },
+  "plugins": {
+    "CapacitorSQLite": {
+      "androidIsEncryption": false
+    },
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

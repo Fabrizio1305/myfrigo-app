@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MyFrigo</string>
+    <string name="title_activity_main">MyFrigo</string>
+    <string name="package_name">ch.myfrigo.app</string>
+    <string name="custom_url_scheme">ch.myfrigo.app</string>
+</resources>

@@ -1,0 +1,3 @@
+# Analyse de secrets (gitleaks) : règles par défaut.
+[extend]
+useDefault = true
