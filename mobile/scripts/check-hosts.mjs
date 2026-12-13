@@ -26,6 +26,7 @@ const allowed = new Set([
   "stuk.github.io",
   "stenciljs.com",
   "chat.stenciljs.com",
+  "capacitorjs.com",
 ]);
 
 const FORBIDDEN_INFRA = [

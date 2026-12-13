@@ -189,3 +189,38 @@ test("coachRequest & parseCoachResult : contexte complet, multi-tours, photo et 
   const noMeal = parseCoachResult(JSON.stringify({ reply: "Tu peux faire un poulet au curry.", meal: null }), req.inv);
   assert.equal(noMeal.meal, null);
 });
+
+test("déduction stock en sachets / unités nommées : réduit sans supprimer tout l'article", async () => {
+  const { parseQty, computeConsumeAction } = await import("../app/[locale]/app/lib.js");
+
+  assert.deepEqual(parseQty("10 sachets"), { baseVal: 10, baseUnit: "pcs", label: "sachets" });
+  assert.deepEqual(parseQty("5 sachet"), { baseVal: 5, baseUnit: "pcs", label: "sachet" });
+  assert.deepEqual(parseQty("6 tranches"), { baseVal: 6, baseUnit: "pcs", label: "tranches" });
+
+  // 10 sachets − 1 sachet = 9 sachets (pas supprimé !)
+  const inv = [{ id: "t1", name: "Tisane camomille", quantity: "10 sachets" }];
+  const raw = JSON.stringify({
+    reply: "Bonne tisane !",
+    meal: {
+      name: "Tisane camomille",
+      meal_type: "snack",
+      calories: 5,
+      ingredients: [{ stock: 1, name: "Tisane camomille", quantity: "1 sachet", qty: 1, unit: "sachet" }],
+    },
+  });
+  const parsed = parseCoachResult(raw, inv);
+  assert.equal(parsed.meal.matched.length, 1);
+  assert.equal(parsed.meal.matched[0].baseQty, 1);
+  assert.equal(parsed.meal.matched[0].baseUnit, "pcs");
+
+  const act1 = computeConsumeAction(parsed.meal.matched[0], inv[0]);
+  assert.deepEqual(act1, { type: "reduce", newQty: "9 sachets" });
+
+  // 2 sachets − 1 sachet = "1 sachet" (singulier propre)
+  const act2 = computeConsumeAction(parsed.meal.matched[0], { id: "t1", name: "Tisane", quantity: "2 sachets" });
+  assert.deepEqual(act2, { type: "reduce", newQty: "1 sachet" });
+
+  // 1 sachet − 1 sachet = épuisé
+  const act3 = computeConsumeAction(parsed.meal.matched[0], { id: "t1", name: "Tisane", quantity: "1 sachet" });
+  assert.deepEqual(act3, { type: "empty" });
+});

@@ -224,7 +224,11 @@
       "send_to_hc_label": "Envoyer à Google Health",
       "stock_toggle": "Stock à déduire : {selected}/{total}",
       "uncheck_all": "Tout décocher",
-      "check_all": "Tout cocher"
+      "check_all": "Tout cocher",
+      "stock_will_remove": "retiré du stock",
+      "camera_take": "Prendre une photo",
+      "camera_gallery": "Choisir dans la galerie",
+      "camera_cancel": "Annuler"
     }
   },
   "app": {

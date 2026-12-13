@@ -21,14 +21,24 @@ function quantityNumber(value) {
   return Number(value.replace(",", "."));
 }
 
+const COUNT_WORDS =
+  "sachets?|tranches?|bo[îi]tes?|paquets?|bouteilles?|pots?|capsules?|doses?|portions?|morceaux?|gousses?|feuilles?|b[âa]tons?|barres?|conserves?|bocaux|bocal|cannettes?|canettes?|tubes?|bags?|packs?|slices?|cans?|bottles?|jars?|beutel|scheiben?|dosen?|packungen?|bustine?|fette?|scatole?|lattine?";
+
+const QTY_RE = new RegExp(
+  `^(${NUMBER})\\s*(g|kg|mg|ml|cl|dl|l|pcs?|u\\.?|unit[eé]s?|pi[èe]ces?|st[üu]ck|stueck|pezz[oi]|${COUNT_WORDS})?$`,
+  "i",
+);
+const COUNT_WORD_RE = new RegExp(`^(?:${COUNT_WORDS})$`, "i");
+
 export function parseQty(str) {
   if (!str || !str.trim()) return null;
-  const s = str.trim().toLowerCase().replace(",", ".");
-  const m = s.match(new RegExp(`^(${NUMBER})\\s*(g|kg|mg|ml|cl|dl|l|pcs?|u\\.?|unit[eé]s?|pièces?|pieces?|Stück|Stueck|pezzi|pezzo)?$`, "i"));
+  const s = str.trim().replace(",", ".");
+  const m = s.match(QTY_RE);
   if (!m) return null;
   const val = quantityNumber(m[1]);
   if (!Number.isFinite(val) || val < 0) return null;
-  const unit = (m[2] || "").toLowerCase().replace(/s$/, "").replace(".", "").replace("é", "e");
+  const rawUnit = (m[2] || "").trim();
+  const unit = rawUnit.toLowerCase().replace(/s$/, "").replace(".", "").replace("é", "e");
   if (unit === "kg")  return { baseVal: val * 1000, baseUnit: "g" };
   if (unit === "g")   return { baseVal: val,         baseUnit: "g" };
   if (unit === "mg")  return { baseVal: val / 1000,  baseUnit: "g" };
@@ -36,17 +46,22 @@ export function parseQty(str) {
   if (unit === "dl")  return { baseVal: val * 100,   baseUnit: "ml" };
   if (unit === "cl")  return { baseVal: val * 10,    baseUnit: "ml" };
   if (unit === "ml")  return { baseVal: val,          baseUnit: "ml" };
-  return { baseVal: val, baseUnit: "pcs" };
+  return { baseVal: val, baseUnit: "pcs", ...(COUNT_WORD_RE.test(rawUnit) ? { label: rawUnit.toLowerCase() } : {}) };
 }
 
-export function formatQty(baseVal, baseUnit) {
+export function formatQty(baseVal, baseUnit, label) {
   if (baseUnit === "g")  return baseVal >= 1000 ? `${+(baseVal / 1000).toFixed(6)}kg` : `${+baseVal.toFixed(6)}g`;
   if (baseUnit === "ml") return baseVal >= 1000 ? `${+(baseVal / 1000).toFixed(6)}l` : `${+baseVal.toFixed(6)}ml`;
-  return `${+baseVal.toFixed(6)}`;
+  const n = +baseVal.toFixed(6);
+  if (label) {
+    const unit = n === 1 && /s$/i.test(label) && !/pcs$/i.test(label) ? label.slice(0, -1) : label;
+    return `${n} ${unit}`;
+  }
+  return `${n}`;
 }
 
 // Décide quoi faire d'un ingrédient consommé par une recette :
-// - "reduce"  : quantités comparables → on soustrait (ex : 500g − 150g = 350g)
+// - "reduce"  : quantités comparables → on soustrait (ex : 500g − 150g = 350g, 10 sachets − 1 = 9 sachets)
 // - "empty"   : quantités comparables mais stock épuisé → suppression (cochée par défaut)
 // - "manual"  : pas de déduction fiable possible (basique type épices/huile, quantité
 //               absente ou unités incomparables) → JAMAIS touché par défaut ; si
@@ -58,7 +73,7 @@ export function computeConsumeAction(m, stockItem) {
     return { type: "manual" };
   const remaining = stock.baseVal - m.baseQty;
   if (remaining <= 0) return { type: "empty" };
-  return { type: "reduce", newQty: formatQty(remaining, stock.baseUnit) };
+  return { type: "reduce", newQty: formatQty(remaining, stock.baseUnit, stock.label) };
 }
 
 // One stock row can appear in several ingredients/recipes. Ambiguous sums stay manual.

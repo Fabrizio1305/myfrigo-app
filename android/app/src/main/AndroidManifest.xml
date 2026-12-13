@@ -65,6 +65,8 @@
          (Android 13+), demandée seulement quand l'utilisateur les active. RECORD_AUDIO
          (dictée) vient du plugin de reconnaissance vocale, demandée au premier micro. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Health Connect (local sur l'appareil, sans serveur) : écriture des repas validés
          et lecture du poids, sommeil et activité pour le coach nutrition. -->

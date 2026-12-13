@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import { compressImage, computeConsumeAction } from "@/app/[locale]/app/lib";
 import { card, inp, btnPrimary, btnSecondary } from "./kit.js";
 import { speakText, stopSpeaking, ttsAvailable } from "../platform/tts.js";
+import { isNativeCamera, pickNativePhoto } from "../platform/camera.js";
 import { summarizeDayMeals } from "../data/meals.js";
 
 const MEAL_TYPE_OPTIONS = ["breakfast", "lunch", "dinner", "snack"];
@@ -218,23 +219,31 @@ function MealValidationCard({
           </div>
           {stockOpen && (
             <div style={{ marginTop: 6 }}>
-              {matchedItems.map((m) => (
-                <label
-                  key={m.inventoryId}
-                  style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text)", padding: "3px 0", cursor: "pointer" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(m.inventoryId)}
-                    onChange={() => toggleIng(m.inventoryId)}
-                    data-testid={`deduct-${m.inventoryId}`}
-                  />
-                  <span>
-                    {m.inventoryName}
-                    {m.quantity ? <span style={{ color: "var(--muted)" }}> ({m.quantity})</span> : ""}
-                  </span>
-                </label>
-              ))}
+              {matchedItems.map((m) => {
+                const stockItem = inventory.find((i) => i.id === m.inventoryId);
+                const action = computeConsumeAction(m, stockItem);
+                return (
+                  <label
+                    key={m.inventoryId}
+                    style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text)", padding: "3px 0", cursor: "pointer" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(m.inventoryId)}
+                      onChange={() => toggleIng(m.inventoryId)}
+                      data-testid={`deduct-${m.inventoryId}`}
+                    />
+                    <span>
+                      {m.inventoryName}
+                      {action.type === "reduce" ? (
+                        <span style={{ color: "var(--muted)" }}> ({stockItem?.quantity} → {action.newQty})</span>
+                      ) : (
+                        <span style={{ color: "var(--warn)" }}> → {tc("stock_will_remove")}</span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           )}
         </div>
@@ -322,6 +331,25 @@ export default function CoachView({
     }
     setSpeakingId(msg.id);
     await speakText(msg.text, locale, { onDone: () => setSpeakingId((cur) => (cur === msg.id ? null : cur)) });
+  };
+
+  const onPhotoClick = async () => {
+    if (isNativeCamera()) {
+      try {
+        const img = await pickNativePhoto({
+          header: tc("photo_btn"),
+          takePhoto: tc("camera_take"),
+          chooseGallery: tc("camera_gallery"),
+          cancel: tc("camera_cancel"),
+        });
+        if (img) setPendingPhoto({ ...img, previewUrl: `data:${img.mimeType};base64,${img.data}` });
+      } catch {
+        /* caméra refusée ou indisponible : repli fichier */
+        fileRef.current?.click();
+      }
+      return;
+    }
+    fileRef.current?.click();
   };
 
   const onPhotoChange = async (e) => {
@@ -562,7 +590,7 @@ export default function CoachView({
           <button
             type="button"
             disabled={loading}
-            onClick={() => fileRef.current?.click()}
+            onClick={onPhotoClick}
             aria-label={tc("photo_btn")}
             data-testid="coach-photo-btn"
             style={{ background: "var(--surface-2)", border: "1.5px solid var(--border)", borderRadius: 10, width: 42, height: 42, fontSize: 18, cursor: "pointer", flexShrink: 0 }}

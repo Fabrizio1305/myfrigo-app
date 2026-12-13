@@ -224,7 +224,11 @@
       "send_to_hc_label": "An Google Health senden",
       "stock_toggle": "Vom Vorrat abziehen: {selected}/{total}",
       "uncheck_all": "Alle abwählen",
-      "check_all": "Alle wählen"
+      "check_all": "Alle wählen",
+      "stock_will_remove": "wird entfernt",
+      "camera_take": "Foto aufnehmen",
+      "camera_gallery": "Aus Galerie wählen",
+      "camera_cancel": "Abbrechen"
     }
   },
   "app": {

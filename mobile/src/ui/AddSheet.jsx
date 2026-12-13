@@ -6,6 +6,7 @@ import Sheet from "./Sheet.jsx";
 import ItemForm from "./ItemForm.jsx";
 import { inp, btnPrimary, btnSecondary, hint } from "./kit.js";
 import { useSpeech } from "../platform/speech.js";
+import { isNativeCamera, pickNativePhoto } from "../platform/camera.js";
 
 const blank = (location = "frigo") => ({ name: "", quantity: "", location, expiry: null, expiry_estimated: false });
 
@@ -24,6 +25,7 @@ function Choice({ icon, label, sub, onClick, disabled, testId }) {
 export default function AddSheet({ onClose, hasKey, locale, allCategories, suggestions, dictText, setDictText, onAnalyze, aiLoading, onBarcode, onScanFile, onManualAdd, recallMemory, scanLoading }) {
   const t = useTranslations("app");
   const tu = useTranslations("mobile.ui");
+  const tc = useTranslations("mobile.coach");
   const [mode, setMode] = useState("menu");
   const [form, setForm] = useState(blank());
   const [fromMemory, setFromMemory] = useState(false);
@@ -67,6 +69,25 @@ export default function AddSheet({ onClose, hasKey, locale, allCategories, sugge
 
   const voiceError = speech.error === "permission_denied" ? tu("voice_permission") : speech.error ? tu("voice_error") : !speech.available ? tu("voice_unavailable") : "";
 
+  const pickScan = async (kind) => {
+    scanMode.current = kind;
+    if (isNativeCamera()) {
+      try {
+        const img = await pickNativePhoto({
+          header: kind === "receipt" ? tu("add_receipt") : tu("add_photo"),
+          takePhoto: tc("camera_take"),
+          chooseGallery: tc("camera_gallery"),
+          cancel: tc("camera_cancel"),
+        });
+        if (img) onScanFile(kind, img);
+      } catch {
+        fileRef.current?.click();
+      }
+      return;
+    }
+    fileRef.current?.click();
+  };
+
   return (
     <Sheet title={tu("add_title")} onClose={onClose} busy={aiLoading || scanLoading || saving} testId="add-sheet">
       {mode === "menu" && (
@@ -74,8 +95,8 @@ export default function AddSheet({ onClose, hasKey, locale, allCategories, sugge
           {[
             ["voice", tu("add_voice"), hasKey ? tu("add_voice_hint") : aiSub, () => setMode("voice"), !hasKey],
             ["barcode", tu("add_barcode"), null, () => onBarcode(), false],
-            ["receipt", tu("add_receipt"), aiSub, () => { scanMode.current = "receipt"; fileRef.current?.click(); }, !hasKey],
-            ["photo", tu("add_photo"), aiSub, () => { scanMode.current = "photo"; fileRef.current?.click(); }, !hasKey],
+            ["receipt", tu("add_receipt"), aiSub, () => pickScan("receipt"), !hasKey],
+            ["photo", tu("add_photo"), aiSub, () => pickScan("photo"), !hasKey],
             ["manual", tu("add_manual"), null, () => setMode("manual"), false],
           ].map(([id, label, sub, onClick, disabled]) => {
             const [icon, text] = split(label);

@@ -137,12 +137,16 @@ export const recipesResult = (raw) => validateTextOutput(raw);
 
 // ── Recette cuisinée → ingrédients du stock à déstocker / manquants ──
 const UNIT_FACTORS = { g: ["g", 1], kg: ["g", 1000], ml: ["ml", 1], cl: ["ml", 10], dl: ["ml", 100], l: ["ml", 1000], pcs: ["pcs", 1] };
+const COUNT_UNIT_RE = /^(?:pcs?|u\.?|unit[eé]s?|pi[èe]ces?|st[üu]ck|stueck|pezz[oi]|sachets?|tranches?|bo[îi]tes?|paquets?|bouteilles?|pots?|capsules?|doses?|portions?|morceaux?|gousses?|feuilles?|b[âa]tons?|barres?|conserves?|bocaux|bocal|cannettes?|canettes?|tubes?|bags?|packs?|slices?|cans?|bottles?|jars?|beutel|scheiben?|dosen?|packungen?|bustine?|fette?|scatole?|lattine?)$/i;
 
 function normalizeQty(qty, unit) {
   const n = typeof qty === "number" ? qty : parseFloat(qty);
   if (!Number.isFinite(n) || n <= 0) return null;
-  const f = UNIT_FACTORS[String(unit || "").toLowerCase()];
-  return f ? { baseQty: n * f[1], baseUnit: f[0] } : null;
+  const u = String(unit || "").trim().toLowerCase();
+  const f = UNIT_FACTORS[u];
+  if (f) return { baseQty: n * f[1], baseUnit: f[0] };
+  if (COUNT_UNIT_RE.test(u)) return { baseQty: n, baseUnit: "pcs" };
+  return null;
 }
 
 const normalizeName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");

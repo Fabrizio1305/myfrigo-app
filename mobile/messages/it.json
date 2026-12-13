@@ -224,7 +224,11 @@
       "send_to_hc_label": "Invia a Google Health",
       "stock_toggle": "Deduci dalla dispensa: {selected}/{total}",
       "uncheck_all": "Deseleziona tutto",
-      "check_all": "Seleziona tutto"
+      "check_all": "Seleziona tutto",
+      "stock_will_remove": "verrà rimosso",
+      "camera_take": "Scatta foto",
+      "camera_gallery": "Scegli dalla galleria",
+      "camera_cancel": "Annulla"
     }
   },
   "app": {

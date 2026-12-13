@@ -601,11 +601,12 @@ export default function MainScreen() {
   };
 
   // Photo du ticket ou des articles (IA) → feuille de vérification.
-  const onScanFile = async (mode, file) => {
+  // Accepte un File (<input>) ou un objet { mimeType, data } déjà compressé (caméra native).
+  const onScanFile = async (mode, fileOrImage) => {
     if (scanLoading) return;
     setScanLoading(true);
     try {
-      const image = await compressImage(file);
+      const image = fileOrImage?.data && fileOrImage?.mimeType ? fileOrImage : await compressImage(fileOrImage);
       const today = localDate();
       const items = scanResult(await runGemini(scanRequest(mode, locale, image)), today).map((it) => ({ ...it, checked: true }));
       if (!items.length) showToast(t("scan.none_found"));
